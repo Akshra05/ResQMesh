@@ -67,7 +67,7 @@ private const val TAG = "ResQMesh"
 
 class MainActivity : ComponentActivity() {
 
-    private var meshService: MeshService? = null
+    private var meshService by mutableStateOf<MeshService?>(null)
     private var isBound = false
 
     private val connection = object : ServiceConnection {
@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
             isBound = true
         }
         override fun onServiceDisconnected(name: ComponentName?) {
+            meshService = null
             isBound = false
         }
     }
@@ -99,15 +100,26 @@ class MainActivity : ComponentActivity() {
         bindService(serviceIntent, connection, Context.BIND_AUTO_CREATE)
 
         setContent {
+            val context = LocalContext.current
             ResQMeshTheme {
-                val service = meshService
-                val allPackets by if (service != null) service.allPackets.collectAsState() else remember { mutableStateOf(emptyList<MessagePacket>()) }
-                val peers by if (service != null) service.connectedPeers.collectAsState() else remember { mutableStateOf(emptySet<String>()) }
+                val currentService = meshService
+                val allPackets by if (currentService != null) currentService.allPackets.collectAsState() else remember { mutableStateOf(emptyList<MessagePacket>()) }
+                val peers by if (currentService != null) currentService.connectedPeers.collectAsState() else remember { mutableStateOf(emptySet<String>()) }
 
                 MainView(
                     allPackets = allPackets,
                     peerCount = peers.size,
-                    onSend = { service?.sendPacket(it) },
+                    onSend = { packet ->
+                        val service = meshService
+                        if (service != null) {
+                            service.sendPacket(packet)
+                            if (peers.isEmpty()) {
+                                android.widget.Toast.makeText(context, "Signal queued - will send when peers connect", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            android.widget.Toast.makeText(context, "Mesh service starting...", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onStart = { /* Service already handles start */ },
                     fusedLocationClient = fusedLocationClient
                 )

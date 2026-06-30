@@ -32,6 +32,9 @@ class MeshService : Service() {
     private val seenIds = mutableSetOf<String>()
     private val peers = mutableSetOf<String>()
     
+    // Unique ID for this device session to prevent connection collisions
+    private val myEndpointId = UUID.randomUUID().toString()
+    
     // Queue for SOS messages sent while offline
     private val pendingSOS = Collections.synchronizedList(mutableListOf<MessagePacket>())
     
@@ -215,7 +218,13 @@ class MeshService : Service() {
         client.startAdvertising(name, "com.example.resqmesh.ULTRA_FAST_MESH_V3", connectionCallback, advOptions)
         client.startDiscovery("com.example.resqmesh.ULTRA_FAST_MESH_V3", object : EndpointDiscoveryCallback() {
             override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
-                client.requestConnection(name, id, connectionCallback)
+                // Rule: Smaller ID initiates connection to avoid collisions
+                if (myEndpointId < id) {
+                    Log.d(TAG, "Found endpoint $id. Initiating connection...")
+                    client.requestConnection(name, id, connectionCallback)
+                } else {
+                    Log.d(TAG, "Found endpoint $id. Waiting for them to initiate.")
+                }
             }
             override fun onEndpointLost(id: String) {}
         }, discOptions)
